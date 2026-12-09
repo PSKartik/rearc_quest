@@ -19,15 +19,26 @@ download.bls.gov blocks requests without a browser-like/identifying
 User-Agent (HTTP 403), so a compliant User-Agent identifying the operator is
 sent with every request.
 
+The same script also fetches the US national population time series and
+stores its RAW JSON payload in the same volume as population_raw.json.
+Primary source is the Data USA tesseract API (per its current docs);
+if that API is unavailable it falls back to the World Bank indicators
+API (documented, key-free) and records which source produced the payload
+in _population_meta.json alongside it.
+
 Usage:
     python sync_bls_pr.py                       # sync with defaults
     python sync_bls_pr.py --list-only           # show the remote listing only
+    python sync_bls_pr.py --skip-bls            # population JSON only
+    python sync_bls_pr.py --skip-population     # BLS flat files only
     python sync_bls_pr.py --url https://download.bls.gov/pub/time.series/ap/ \
                           --dest /Volumes/main/rearc_quest/raw_landing
 """
 
 import argparse
 import concurrent.futures
+import datetime
+import hashlib
 import json
 import os
 import re
@@ -43,6 +54,20 @@ DEFAULT_USER_AGENT = "Karthik Pandithar karthik.pandithar32@gmail.com"
 DEFAULT_URL = "https://download.bls.gov/pub/time.series/pr/"
 DEFAULT_DEST = "/Volumes/main/rearc_quest/raw_landing"
 MANIFEST_NAME = "_sync_manifest.json"
+POPULATION_FILE = "population_raw.json"          # raw JSON payload, as served
+POPULATION_META_FILE = "_population_meta.json"   # which source produced it
+# Data USA's classic /api/data endpoint is retired; the current documented
+# endpoint is the tesseract API (https://datausa.io/about/api/).
+POPULATION_DATAUSA_URL = (
+    "https://api.datausa.io/tesseract/data.jsonrecords"
+    "?cube=acs_yg_total_population_1&measures=Population&drilldowns=Nation,Year"
+)
+# Documented fallback (no key required):
+# https://datahelpdesk.worldbank.org/knowledgebase/articles/898599
+POPULATION_WORLDBANK_URL = (
+    "https://api.worldbank.org/v2/country/USA/indicator/SP.POP.TOTL"
+    "?format=json&per_page=500"
+)
 CONNECT_TIMEOUT = 30
 RETRY_DELAYS = (1, 2, 4)  # seconds, between retry attempts
 MAX_WORKERS = 4
@@ -122,6 +147,76 @@ def save_manifest(dest, manifest):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, sort_keys=True)
     os.replace(tmp, os.path.join(dest, MANIFEST_NAME))
+
+
+def fetch_population(user_agent):
+    """Fetch the raw population payload.
+
+    Returns (source_name, url, raw_bytes). Tries the Data USA tesseract
+    API first (per its docs); on failure falls back to the World Bank
+    indicators API. The payload is returned exactly as served.
+    """
+    sources = [
+        ("datausa", POPULATION_DATAUSA_URL),
+        ("worldbank", POPULATION_WORLDBANK_URL),
+    ]
+    errors = []
+    for source_name, url in sources:
+        try:
+            body = http_get_bytes(url, user_agent)
+            json.loads(body)  # sanity: must be valid JSON
+            return source_name, url, body
+        except (SyncError, json.JSONDecodeError) as exc:
+            errors.append(f"{source_name}: {exc}")
+            print(f"population source '{source_name}' unavailable: {exc}", file=sys.stderr)
+    raise SyncError("all population API sources failed: " + "; ".join(errors))
+
+
+def sync_population(dest, user_agent):
+    """Fetch the population API payload and store it raw in the volume.
+
+    The payload is written verbatim (unmodified) to population_raw.json;
+    _population_meta.json records which source/URL produced it and a sha256,
+    so unchanged payloads are not re-written (idempotent runs).
+    """
+    os.makedirs(dest, exist_ok=True)
+    source_name, url, body = fetch_population(user_agent)
+    digest = hashlib.sha256(body).hexdigest()
+
+    meta_path = os.path.join(dest, POPULATION_META_FILE)
+    existing = {}
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, "r", encoding="utf-8") as fh:
+                existing = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            existing = {}
+
+    if existing.get("sha256") == digest:
+        print(f"population: payload unchanged from source '{source_name}' "
+              f"(sha256 {digest[:12]}...) -- skipping rewrite")
+        return
+
+    final_path = os.path.join(dest, POPULATION_FILE)
+    tmp_path = final_path + ".part"
+    with open(tmp_path, "wb") as fh:
+        fh.write(body)
+    os.replace(tmp_path, final_path)  # atomic: no half-written payloads
+
+    meta = {
+        "source": source_name,
+        "url": url,
+        "fetched_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "sha256": digest,
+        "bytes": len(body),
+    }
+    tmp_meta = os.path.join(dest, POPULATION_META_FILE + ".tmp")
+    with open(tmp_meta, "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, indent=2, sort_keys=True)
+    os.replace(tmp_meta, meta_path)
+
+    print(f"population: wrote {len(body)} bytes of raw JSON from '{source_name}' "
+          f"to {POPULATION_FILE} (sha256 {digest[:12]}...)")
 
 
 def download(remote, dest, user_agent):
@@ -255,12 +350,18 @@ def main(argv=None):
     parser.add_argument("--user-agent", default=DEFAULT_USER_AGENT,
                         help="identifying User-Agent, e.g. 'YourName your.email@example.com'")
     parser.add_argument("--list-only", action="store_true", help="print the remote listing and exit")
+    parser.add_argument("--skip-bls", action="store_true", help="do not sync BLS flat files")
+    parser.add_argument("--skip-population", action="store_true",
+                        help="do not fetch the population JSON payload")
     args = parser.parse_args(argv)
 
     if not args.url.endswith("/"):
         args.url += "/"
     try:
-        sync(args.url, args.dest, args.user_agent, list_only=args.list_only)
+        if not args.skip_bls:
+            sync(args.url, args.dest, args.user_agent, list_only=args.list_only)
+        if not args.skip_population and not args.list_only:
+            sync_population(args.dest, args.user_agent)
     except SyncError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

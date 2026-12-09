@@ -1,0 +1,64 @@
+# Declarative Automation Bundle (DAB) for the REARC quest project.
+# Deploys the medallion pipeline plus a daily refresh job.
+#
+# Usage:
+#   databricks bundle validate --target dev
+#   databricks bundle deploy  --target dev
+#   databricks bundle run rearc_quest_daily_refresh --target dev
+#
+# Note: `libraries.glob` and `root_path` are resolved relative to this bundle
+# root; run `bundle validate` after any path change.
+
+bundle:
+  name: rearc_quest
+
+variables:
+  catalog:
+    description: Unity Catalog target catalog
+    default: main
+  schema:
+    description: Unity Catalog target schema (also holds the raw_landing volume)
+    default: rearc_quest
+
+targets:
+  dev:
+    default: true
+    mode: development
+
+  prod:
+    mode: production
+
+resources:
+  pipelines:
+    rearc_quest_pipeline:
+      name: rearc_quest_pipeline
+      catalog: ${var.catalog}
+      target: ${var.schema}
+      # One SQL file per dataset, medallion layout (bronze/silver/gold).
+      libraries:
+        - glob:
+            include: pipeline/**
+      root_path: pipeline
+      serverless: true
+      continuous: false
+      photon: true
+      channel: current
+
+  jobs:
+    rearc_quest_daily_refresh:
+      name: rearc_quest_daily_refresh
+      tasks:
+        # --- Ingest step (enable when the job compute is chosen) ----------
+        # - task_key: ingest_raw
+        #   python_file_task:
+        #     python_file: sync_bls_pr.py
+        #     parameters: ["--user-agent", "Karthik Pandithar karthik.pandithar32@gmail.com"]
+        # -------------------------------------------------------------------
+        - task_key: refresh_pipeline
+          # depends_on:
+          #   - task_key: ingest_raw
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.rearc_quest_pipeline.id}
+      schedule:
+        quartz_cron_expression: "0 0 7 * * ?" # daily 07:00 America/New_York
+        timezone_id: America/New_York
