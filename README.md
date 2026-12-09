@@ -16,7 +16,6 @@ rearc_quest/
 ├── databricks.yml                # Declarative Automation Bundle (DAB) definition
 ├── REARC Gold Overview.lvdash.json  # AI/BI self-serve dashboard over the Gold layer
 ├── .github/workflows/ci.yml      # CI/CD: unit tests + bundle validate + gated prod deploy
-├── docs/policies/                # read-only analyst grants (Gold layer only)
 ├── src/
 │   ├── ingestion/                # incremental sync package (single main entry)
 │   │   ├── sync_bls_pr.py        # MAIN entry: CLI + sync orchestration
@@ -33,7 +32,9 @@ rearc_quest/
 │   └── analysis/
 │       └── gold_pyspark_alternatives.py  # same 3 Gold queries, PySpark DataFrame API
 ├── docs/
-│   └── dq/                       # DQ-01 control results, recorded each run
+│   ├── dq/                       # DQ-01 control results, recorded each run
+│   ├── evidence/                 # machine-readable validation evidence (CSV/MD + digests)
+│   └── policies/                 # read-only analyst grants (Gold layer only)
 └── tests/
     ├── test_sync_bls_pr.py       # unit tests: index parsing + manifest diff (no network)
     ├── test_gold_outputs.py     # value assertions + SQL-vs-PySpark equivalence

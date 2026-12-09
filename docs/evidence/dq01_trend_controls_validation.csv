@@ -1,0 +1,11 @@
+# DQ-01 trend & volume control validation — machine-readable export.
+# Source of truth: main.rearc_quest.gold_dq_01_trend_controls (one control row per pipeline update).
+# All five gates are ON VIOLATION FAIL UPDATE. Verified 2026-12-09 via direct SQL on the materialized view.
+control,observed_value,gate,status,verified_at
+population_yoy_out_of_trend,1,LE 1 (single out-of-trend year 2021 = known COVID dip),PASS,2026-12-09
+mean_population_2013_2018,322881748.1666667,band 316000000-330000000 (plus 2 percent of validated level),PASS,2026-12-09
+silver_bls_data_rows,46280,band 44000-50000,PASS,2026-12-09
+best_year_rows,283,band 270-300,PASS,2026-12-09
+prs_rows,31,band 30-35,PASS,2026-12-09
+# Calibration recorded in docs/dq/DQ-01_results.md: YoY growth mean 0.00986, sigma 0.00262, 3-sigma band [0.00201, 0.01771];
+# single out-of-trend year 2021 (YoY 0.00157). Any additional out-of-trend year trips the gate.

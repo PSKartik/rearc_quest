@@ -1,0 +1,15 @@
+# AI/BI dashboard widget validation — machine-readable export.
+# Dashboard: REARC Gold Overview (repo file REARC Gold Overview.lvdash.json; deployed dev copy 01f1f3b40346184a89454590e02fdba2).
+# Verified 2026-12-09 by the dashboard editor query-result runner (all widget datasets executed on warehouse 6eb545e23ee51a8c)
+# plus a full-page render capture that reported visibleErrors = 0. Screenshot captured in the validation chat:
+# dashboard_01f1f3b1c4d71fc4b8c8709e7e7d5339_overview.png (render-only artifact, not committed).
+widget,widget_type,status,rows_returned,key_value,verified_at
+page_title,multiline_text,NO_QUERY (text widget, expected),0,n/a,2026-12-09
+avg_population,counter,SUCCESS,1,322881748.17,2026-12-09
+series_tracked,counter,SUCCESS,1,283,2026-12-09
+latest_q01,counter,SUCCESS,1,-0.6 (2025 Q01 percent change),2026-12-09
+q01_vs_population,line,SUCCESS,31,years 1995-2025; 2009 shows the -21 recession dip,2026-12-09
+dq_table,table,SUCCESS,1,out-of-trend 1 / fact rows 46280 / series 283 / prs 31,2026-12-09
+top10_series,bar,SUCCESS,10,max quarterly_sum 95020.742 (PRS84006054),2026-12-09
+all_series_table,table,SUCCESS,283,searchable + paginated (12 pages at 25 rows),2026-12-09
+# Cross-checks: counter values equal the Gold control row and gold_population_stats_2013_2018 mean to 2 decimals.

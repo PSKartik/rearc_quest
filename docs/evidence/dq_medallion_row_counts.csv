@@ -1,0 +1,25 @@
+# Medallion row-count reconciliation — machine-readable export.
+# Verified 2026-12-09 by independent COUNT(*) SQL over every materialized view in main.rearc_quest.
+layer,table_name,row_count,verified_at
+bronze,bronze_pr_data,46280,2026-12-09
+bronze,bronze_pr_series,338,2026-12-09
+bronze,bronze_pr_class,3,2026-12-09
+bronze,bronze_pr_measure,23,2026-12-09
+bronze,bronze_pr_sector,7,2026-12-09
+bronze,bronze_pr_duration,5,2026-12-09
+bronze,bronze_pr_period,6,2026-12-09
+bronze,bronze_pr_seasonal,3,2026-12-09
+bronze,bronze_pr_footnote,2,2026-12-09
+bronze,bronze_population,1,2026-12-09
+silver,silver_bls_series,337,2026-12-09
+silver,silver_bls_data,46280,2026-12-09
+silver,silver_population,66,2026-12-09
+gold,gold_population_stats_2013_2018,1,2026-12-09
+gold,gold_best_year_per_series,283,2026-12-09
+gold,gold_prs30006032_q01_vs_population,31,2026-12-09
+gold,gold_dq_01_trend_controls,1,2026-12-09
+# Reconciliation invariants:
+# 1. silver_bls_data rows (46280) == bronze_pr_data rows (46280) == control-view silver_bls_data_rows (46280).
+# 2. gold_best_year_per_series rows (283) == control-view best_year_rows (283); series span 1995-2025.
+# 3. gold_prs30006032_q01_vs_population rows (31) == control-view prs_rows (31); year span 1995-2025.
+# 4. 17 materialized views total = 10 bronze + 3 silver + 4 gold, matching the pipeline definition.

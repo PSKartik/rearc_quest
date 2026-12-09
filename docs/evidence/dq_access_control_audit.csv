@@ -1,0 +1,17 @@
+# Gold access-control audit — machine-readable export.
+# Verified 2026-12-09 by SHOW GRANTS ON catalog/schema/tables from a session identity with full visibility.
+# Principle: analysts get USE catalog/schema + SELECT on the 4 Gold materialized views only.
+object,principal,privilege,status,note,verified_at
+CATALOG main,account users,BROWSE,DEFAULT,databricks default metadata visibility; no data read access,2026-12-09
+SCHEMA main.rearc_quest,(none),,NO_GRANTS,ownership only,2026-12-09
+gold_population_stats_2013_2018,(none),,NO_GRANTS,ownership only,2026-12-09
+gold_best_year_per_series,(none),,NO_GRANTS,ownership only,2026-12-09
+gold_prs30006032_q01_vs_population,(none),,NO_GRANTS,ownership only,2026-12-09
+gold_dq_01_trend_controls,(none),,NO_GRANTS,ownership only,2026-12-09
+silver_bls_data,(none),,NO_GRANTS,silver stays engineering-only,2026-12-09
+silver_bls_series,(none),,NO_GRANTS,silver stays engineering-only,2026-12-09
+silver_population,(none),,NO_GRANTS,silver stays engineering-only,2026-12-09
+bronze_pr_data,(none),,NO_GRANTS,bronze stays engineering-only,2026-12-09
+rearc_analysts (workspace-local group),rearc_analysts,USE+SELECT (6 grants),NOT_APPLIED,grant attempt failed: PRINCIPAL_DOES_NOT_EXIST - workspace-local groups are invisible to Unity Catalog; script pending at docs/policies/gold_readonly_grants.sql,2026-12-09
+# Honest status: NO analyst grants exist. Zero grants beyond the default catalog BROWSE were audited.
+# Offboarding path once granted: REVOKE per table then USE SCHEMA/USE CATALOG (documented in the grants script).
