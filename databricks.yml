@@ -12,14 +12,12 @@
 bundle:
   name: rearc_quest
 
-# The CI/CD service principal must be able to read the deployed bundle files
-# and resources (required when prod runs as it); the deploying user stays
-# the manager of record.
+# The deploying user stays manager of record for deployed files/resources.
+# (The CI service principal gets CAN_VIEW scoped to the prod target only,
+# because it does not exist yet in dev deployments — see targets.prod.)
 permissions:
   - user_name: karthik.pandithar32@gmail.com
     level: CAN_MANAGE
-  - service_principal_name: ${var.run_as_sp}
-    level: CAN_VIEW
 
 variables:
   catalog:
@@ -50,6 +48,14 @@ targets:
     # user — stable run identity across deploys (see variable run_as_sp).
     run_as:
       service_principal_name: ${var.run_as_sp}
+    # Target-level permissions replace the top-level ones for this target:
+    # the CI/CD SP can read the deployed bundle files (required when prod
+    # runs as it) while the deploying user remains manager of record.
+    permissions:
+      - user_name: karthik.pandithar32@gmail.com
+        level: CAN_MANAGE
+      - service_principal_name: ${var.run_as_sp}
+        level: CAN_VIEW
     workspace:
       # One stable copy of prod deployments (recommended for production mode).
       root_path: /Workspace/Users/karthik.pandithar32@gmail.com/.bundle/${bundle.name}/prod

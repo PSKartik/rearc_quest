@@ -39,7 +39,9 @@
       "name": "top_series",
       "displayName": "Top 10 Series",
       "queryLines": [
-        "SELECT series_title, best_year, quarterly_sum\n",
+        "SELECT concat(regexp_extract(series_title, 'for the (.+?) sector', 1), ' — ',\n",
+        "       regexp_extract(series_title, '^([^,]+)', 1)) AS series_label,\n",
+        "       best_year, quarterly_sum\n",
         "FROM main.rearc_quest.gold_best_year_per_series\n",
         "ORDER BY quarterly_sum DESC\n",
         "LIMIT 10"
@@ -322,10 +324,6 @@
                       "expression": "`population_yoy_out_of_trend`"
                     },
                     {
-                      "name": "mean_population_2013_2018",
-                      "expression": "`mean_population_2013_2018`"
-                    },
-                    {
                       "name": "silver_bls_data_rows",
                       "expression": "`silver_bls_data_rows`"
                     },
@@ -353,11 +351,7 @@
                 "columns": [
                   {
                     "fieldName": "population_yoy_out_of_trend",
-                    "displayName": "Years out of trend (≤1)"
-                  },
-                  {
-                    "fieldName": "mean_population_2013_2018",
-                    "displayName": "Mean pop 2013–18"
+                    "displayName": "Out-of-trend years"
                   },
                   {
                     "fieldName": "silver_bls_data_rows",
@@ -369,7 +363,7 @@
                   },
                   {
                     "fieldName": "prs_rows",
-                    "displayName": "PRS join rows"
+                    "displayName": "PRS rows"
                   }
                 ]
               },
@@ -395,19 +389,15 @@
                   "datasetName": "top_series",
                   "fields": [
                     {
-                      "name": "series_title",
-                      "expression": "`series_title`"
-                    },
-                    {
-                      "name": "best_year",
-                      "expression": "`best_year`"
+                      "name": "series_label",
+                      "expression": "`series_label`"
                     },
                     {
                       "name": "quarterly_sum",
-                      "expression": "`quarterly_sum`"
+                      "expression": "SUM(`quarterly_sum`)"
                     }
                   ],
-                  "disaggregated": true
+                  "disaggregated": false
                 }
               }
             ],
@@ -419,8 +409,8 @@
                 "showTitle": true
               },
               "encodings": {
-                "y": {
-                  "fieldName": "series_title",
+                "x": {
+                  "fieldName": "series_label",
                   "displayName": "Series",
                   "scale": {
                     "type": "categorical",
@@ -436,7 +426,7 @@
                     }
                   }
                 },
-                "x": {
+                "y": {
                   "fieldName": "quarterly_sum",
                   "displayName": "Best-year quarterly sum",
                   "scale": {
