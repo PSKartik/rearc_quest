@@ -1,0 +1,543 @@
+{
+  "datasets": [
+    {
+      "name": "population_stats",
+      "displayName": "Population Stats 2013-2018",
+      "queryLines": [
+        "SELECT mean_population, stddev_population, years_count\n",
+        "FROM main.rearc_quest.gold_population_stats_2013_2018"
+      ]
+    },
+    {
+      "name": "prs_trend",
+      "displayName": "Manufacturing Hours vs Population",
+      "queryLines": [
+        "SELECT year, q01_value, annual_population, population_source\n",
+        "FROM main.rearc_quest.gold_prs30006032_q01_vs_population\n",
+        "ORDER BY year"
+      ]
+    },
+    {
+      "name": "latest_observation",
+      "displayName": "Latest Q01 Observation",
+      "queryLines": [
+        "SELECT q01_value AS latest_value\n",
+        "FROM main.rearc_quest.gold_prs30006032_q01_vs_population\n",
+        "ORDER BY year DESC\n",
+        "LIMIT 1"
+      ]
+    },
+    {
+      "name": "best_years",
+      "displayName": "Best Year per Series",
+      "queryLines": [
+        "SELECT series_id, series_title, best_year, quarterly_sum\n",
+        "FROM main.rearc_quest.gold_best_year_per_series"
+      ]
+    },
+    {
+      "name": "top_series",
+      "displayName": "Top 10 Series",
+      "queryLines": [
+        "SELECT series_title, best_year, quarterly_sum\n",
+        "FROM main.rearc_quest.gold_best_year_per_series\n",
+        "ORDER BY quarterly_sum DESC\n",
+        "LIMIT 10"
+      ]
+    },
+    {
+      "name": "dq_controls",
+      "displayName": "DQ-01 Controls",
+      "queryLines": [
+        "SELECT population_yoy_out_of_trend, mean_population_2013_2018,\n",
+        "       silver_bls_data_rows, best_year_rows, prs_rows\n",
+        "FROM main.rearc_quest.gold_dq_01_trend_controls"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "page_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## REARC Gold Layer — Self-Serve Overview\n",
+                "BLS time-series and US population answers from the Gold layer. Manufacturing hours worked = % change from previous quarter (series PRS30006032, Q01)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_population",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "population_stats",
+                  "fields": [
+                    {
+                      "name": "mean_population",
+                      "expression": "`mean_population`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Avg US population, 2013–2018",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "mean_population",
+                  "displayName": "Avg population",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "series_tracked",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "best_years",
+                  "fields": [
+                    {
+                      "name": "series_count",
+                      "expression": "COUNT(`series_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "BLS series tracked",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "series_count",
+                  "displayName": "Series",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "latest_q01",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "latest_observation",
+                  "fields": [
+                    {
+                      "name": "latest_value",
+                      "expression": "`latest_value`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "frame": {
+                "title": "Manufacturing hours, latest Q01 % change",
+                "showTitle": true
+              },
+              "encodings": {
+                "value": {
+                  "fieldName": "latest_value",
+                  "displayName": "Latest Q01 % change",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "q01_vs_population",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "prs_trend",
+                  "fields": [
+                    {
+                      "name": "year",
+                      "expression": "`year`"
+                    },
+                    {
+                      "name": "q01_value",
+                      "expression": "`q01_value`"
+                    },
+                    {
+                      "name": "annual_population",
+                      "expression": "`annual_population`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "frame": {
+                "title": "Manufacturing hours Q01 % change vs US population (1995–2025)",
+                "showTitle": true
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "year",
+                  "displayName": "Year",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "primary": {
+                    "scale": {
+                      "type": "quantitative"
+                    },
+                    "fields": [
+                      {
+                        "fieldName": "q01_value",
+                        "displayName": "Q01 % change"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "scale": {
+                      "type": "quantitative"
+                    },
+                    "fields": [
+                      {
+                        "fieldName": "annual_population",
+                        "displayName": "US population"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 8,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "dq_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "dq_controls",
+                  "fields": [
+                    {
+                      "name": "population_yoy_out_of_trend",
+                      "expression": "`population_yoy_out_of_trend`"
+                    },
+                    {
+                      "name": "mean_population_2013_2018",
+                      "expression": "`mean_population_2013_2018`"
+                    },
+                    {
+                      "name": "silver_bls_data_rows",
+                      "expression": "`silver_bls_data_rows`"
+                    },
+                    {
+                      "name": "best_year_rows",
+                      "expression": "`best_year_rows`"
+                    },
+                    {
+                      "name": "prs_rows",
+                      "expression": "`prs_rows`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "DQ-01 data-quality controls (fail-stop gates)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "population_yoy_out_of_trend",
+                    "displayName": "Years out of trend (≤1)"
+                  },
+                  {
+                    "fieldName": "mean_population_2013_2018",
+                    "displayName": "Mean pop 2013–18"
+                  },
+                  {
+                    "fieldName": "silver_bls_data_rows",
+                    "displayName": "BLS fact rows"
+                  },
+                  {
+                    "fieldName": "best_year_rows",
+                    "displayName": "Series rows"
+                  },
+                  {
+                    "fieldName": "prs_rows",
+                    "displayName": "PRS join rows"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "top10_series",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "top_series",
+                  "fields": [
+                    {
+                      "name": "series_title",
+                      "expression": "`series_title`"
+                    },
+                    {
+                      "name": "best_year",
+                      "expression": "`best_year`"
+                    },
+                    {
+                      "name": "quarterly_sum",
+                      "expression": "`quarterly_sum`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "frame": {
+                "title": "Top 10 series by best-year quarterly sum",
+                "showTitle": true
+              },
+              "encodings": {
+                "y": {
+                  "fieldName": "series_title",
+                  "displayName": "Series",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "type": "number-of-categories",
+                      "number": 10
+                    },
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "quarterly_sum"
+                      }
+                    }
+                  }
+                },
+                "x": {
+                  "fieldName": "quarterly_sum",
+                  "displayName": "Best-year quarterly sum",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 10
+          }
+        },
+        {
+          "widget": {
+            "name": "all_series_table",
+            "queries": [
+              {
+                "name": "main",
+                "query": {
+                  "datasetName": "best_years",
+                  "fields": [
+                    {
+                      "name": "series_id",
+                      "expression": "`series_id`"
+                    },
+                    {
+                      "name": "series_title",
+                      "expression": "`series_title`"
+                    },
+                    {
+                      "name": "best_year",
+                      "expression": "`best_year`"
+                    },
+                    {
+                      "name": "quarterly_sum",
+                      "expression": "`quarterly_sum`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "frame": {
+                "title": "All series: best year and quarterly sum (searchable)",
+                "showTitle": true
+              },
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "series_id",
+                    "displayName": "Series ID"
+                  },
+                  {
+                    "fieldName": "series_title",
+                    "displayName": "What it measures"
+                  },
+                  {
+                    "fieldName": "best_year",
+                    "displayName": "Best year"
+                  },
+                  {
+                    "fieldName": "quarterly_sum",
+                    "displayName": "Best-year quarterly sum"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 3
+                    }
+                  }
+                ]
+              },
+              "displayRowNumbers": true,
+              "rowsPerPage": 25,
+              "data": {
+                "queryName": "main"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 10
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}

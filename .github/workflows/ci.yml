@@ -1,0 +1,62 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Service principal identity (run identity for prod resources — see
+# `run_as_sp` in databricks.yml). Create the SP, generate an OAuth/PAT token,
+# and add these repository secrets (Settings > Secrets and variables > Actions):
+#   DATABRICKS_HOST   e.g. https://<workspace-url>
+#   DATABRICKS_TOKEN  the SP's token
+env:
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+jobs:
+  validate-and-test:
+    name: Unit tests + bundle validate (dev & prod)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run pure-logic unit tests (no Spark / no network)
+        run: python -m pytest tests/test_sync_bls_pr.py -v
+
+      - uses: databricks/setup-cli@main
+
+      - name: Bundle validate -- dev target
+        run: databricks bundle validate --target dev --strict
+
+      - name: Environment check -- prod target must validate too, before any deploy
+        run: databricks bundle validate --target prod --strict
+
+  deploy-prod:
+    name: Deploy to prod (gated)
+    needs: validate-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # GitHub environment gate: create an environment named 'production' with
+    # required reviewers to turn this into a manual promotion approval.
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: databricks/setup-cli@main
+
+      - name: Environment checks -- re-validate both targets before deploying
+        run: |
+          databricks bundle validate --target dev --strict
+          databricks bundle validate --target prod --strict
+
+      - name: Deploy prod
+        run: databricks bundle deploy --target prod

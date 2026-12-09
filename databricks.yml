@@ -12,6 +12,15 @@
 bundle:
   name: rearc_quest
 
+# The CI/CD service principal must be able to read the deployed bundle files
+# and resources (required when prod runs as it); the deploying user stays
+# the manager of record.
+permissions:
+  - user_name: karthik.pandithar32@gmail.com
+    level: CAN_MANAGE
+  - service_principal_name: ${var.run_as_sp}
+    level: CAN_VIEW
+
 variables:
   catalog:
     description: Unity Catalog target catalog
@@ -19,6 +28,16 @@ variables:
   schema:
     description: Unity Catalog target schema (also holds the raw_landing volume)
     default: rearc_quest
+  run_as_sp:
+    description: >-
+      Service principal DISPLAY NAME that prod resources run as. Create the SP
+      (Admin > Identity > Service principals), give it a token/OAuth secret, put
+      host+token in GitHub secrets DATABRICKS_HOST / DATABRICKS_TOKEN, then set
+      its display name here (e.g. 'rearc_ci_deployer').
+    default: rearc_ci_deployer
+  sql_warehouse:
+    description: SQL warehouse the self-serve dashboard queries on
+    default: 6eb545e23ee51a8c
 
 targets:
   dev:
@@ -27,6 +46,13 @@ targets:
 
   prod:
     mode: production
+    # Prod resources run as the CI/CD service principal, not the deploying
+    # user — stable run identity across deploys (see variable run_as_sp).
+    run_as:
+      service_principal_name: ${var.run_as_sp}
+    workspace:
+      # One stable copy of prod deployments (recommended for production mode).
+      root_path: /Workspace/Users/karthik.pandithar32@gmail.com/.bundle/${bundle.name}/prod
 
 resources:
   pipelines:
@@ -62,3 +88,10 @@ resources:
       schedule:
         quartz_cron_expression: "0 0 7 * * ?" # daily 07:00 America/New_York
         timezone_id: America/New_York
+
+  dashboards:
+    rearc_gold_overview:
+      # Self-serve AI/BI dashboard over the Gold layer; deployed with the bundle.
+      display_name: REARC Gold Overview
+      warehouse_id: ${var.sql_warehouse}
+      file_path: "REARC Gold Overview.lvdash.json"

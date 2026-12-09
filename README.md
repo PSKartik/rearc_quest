@@ -14,6 +14,9 @@ rearc_quest/
 ├── README.md                     # this file — architecture + scenario playbook
 ├── PROCESS.md                    # process narrative: choices, validation, retrospective
 ├── databricks.yml                # Declarative Automation Bundle (DAB) definition
+├── REARC Gold Overview.lvdash.json  # AI/BI self-serve dashboard over the Gold layer
+├── .github/workflows/ci.yml      # CI/CD: unit tests + bundle validate + gated prod deploy
+├── governance/                   # read-only analyst grants (Gold layer only)
 ├── src/
 │   ├── ingestion/                # incremental sync package (single main entry)
 │   │   ├── sync_bls_pr.py        # MAIN entry: CLI + sync orchestration
@@ -144,6 +147,35 @@ published, and consumers keep the last known-good data** — plus matching band
 expectations sit directly on the three Gold views. Results are recorded in
 `docs/dq/DQ-01_results.md` after each run, and `tests/test_dq_01_controls.py`
 asserts the same bands.
+
+## Self-serve analytics
+
+`REARC Gold Overview.lvdash.json` is an AI/BI (Lakeview) dashboard for
+non-technical stakeholders, over the Gold layer only: population/series KPIs,
+the PRS30006032 Q01 trend vs US population on a dual axis, top-10 and
+searchable all-series tables, and the DQ-01 control panel. It is deployed with
+the bundle (resource `rearc_gold_overview`, warehouse via `sql_warehouse`).
+
+## Governance
+
+`governance/gold_readonly_grants.sql` grants a read-only analyst group SELECT
+on the four Gold materialized views plus USE on catalog/schema — bronze/silver
+stay engineering-only and no write privileges are granted anywhere. Review
+the group name, then run the script as a catalog owner/metastore admin.
+
+## CI/CD
+
+`.github/workflows/ci.yml` runs on every PR: the pure-logic unit tests plus
+`bundle validate --strict` for the dev AND prod targets. On pushes to main it
+re-validates both targets and deploys prod through a gated GitHub
+`production` environment (add required reviewers there for a promotion
+approval). The workflow authenticates as a service principal via repo secrets
+`DATABRICKS_HOST` / `DATABRICKS_TOKEN`; prod resources run as that principal
+(`run_as_sp` variable in `databricks.yml`).
+
+One-time setup (user actions): create the service principal and its token,
+add the two repo secrets, set the SP display name in `run_as_sp`, push the
+repo to GitHub, and create the `production` environment with reviewers.
 
 ## Testing
 
