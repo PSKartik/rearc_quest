@@ -7,6 +7,9 @@ Gold in a Lakeflow Spark Declarative Pipeline, with a dual implementation
 (Spark SQL primary, PySpark alternative), unit tests, and a Declarative
 Automation Bundle for deployment.
 
+<img width="1400" height="1540" alt="architecture_vertical" src="https://github.com/user-attachments/assets/ff43ff06-6651-4a2f-bf5f-7f112c8d967a" />
+
+
 ## Folder structure
 
 ```
