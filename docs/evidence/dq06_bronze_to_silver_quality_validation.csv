@@ -1,0 +1,18 @@
+# DQ-06 Bronze-to-Silver quality validation — machine-readable export.
+# Verified 2026-12-09 by live SQL reconciliation between bronze_pr_* and silver_*.
+# All silver DDL expectations run inside the pipeline; these checks re-prove them
+# independently against the published outputs.
+check,expected,observed,result,verified_at
+bronze_pr_data_rows_equals_silver_bls_data_rows,equal,46280 = 46280,PASS,2026-12-09
+silver_bls_series_rows,337,337,PASS,2026-12-09
+bronze_series_to_silver_series_delta,1 (embedded header dropped),338 - 337 = 1,PASS,2026-12-09
+series_id_pattern_violations,0,0 of 337 (all match ^PRS[0-9]+$),PASS,2026-12-09
+duplicate_facts_on_series_id_year_period,0,0,PASS,2026-12-09
+null_observation_values,0,0 (TRY_CAST dropped '-' sentinels),PASS,2026-12-09
+null_or_empty_series_titles,0,0,PASS,2026-12-09
+period_codes_within_known_set,Q01-Q05,Q01 Q02 Q03 Q04 Q05 (Q05 annual avg - WARN-only),PASS,2026-12-09
+silver_population_rows,66,66 (1960-2025),PASS,2026-12-09
+silver_population_2013_2018_coverage,6,6,PASS,2026-12-09
+population_null_check,0 NULL populations,0,PASS,2026-12-09
+# Every check above passed with zero exceptions; no expectation fired during the
+# last completed update (98e0ce90, ALL CONTROLS PASS per docs/dq/DQ-01_results.md).

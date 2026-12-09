@@ -17,6 +17,40 @@ bundle (linked in the two markdown files).
 observed values, bands, and PASS status, plus the 3σ calibration. Cross-recorded in
 `docs/dq/DQ-01_results.md`.
 
+## DQ-03 Landing sync validation
+
+`dq03_landing_sync_nochange_validation.csv`: live `sync_bls_pr.py` rerun against
+BLS — 12 files on the discovered index, 0 added / 0 updated / 12 unchanged / 0
+deleted / 0 failed (idempotency), plus the fresh population payload summary and the
+documented worldbank→datausa attribution boundary.
+
+## DQ-04 Bronze pipeline validation
+
+`dq04_bronze_pipeline_validation.md`: indexes the pipeline id and run-as identity,
+completed update `98e0ce90` + dry run `fdc4d87c`, all 10 Bronze table counts,
+the Bronze stop-the-line expectations (`payload_present`, header/blank-row drop),
+and the source-to-Bronze reconciliation against the landing volume.
+
+## DQ-05 Silver validation (series + population)
+
+`dq05_silver_validation.md`: series pattern/dedup (338→337 header drop), fact
+parity 46,280 with zero NULLs and zero duplicate keys, Q01–Q05 period coverage with
+the WARN-only Q05 boundary, population 66 years 1960–2025 with 6/6 coverage of
+2013–2018, and the attribution limitation.
+
+## DQ-06 Bronze-to-Silver quality validation
+
+`dq06_bronze_to_silver_quality_validation.csv`: the live 11-check reconciliation
+(fact parity, header drop, pattern, dedup, nulls, period set, population coverage)
+— every check PASS, zero exceptions.
+
+## DQ-07 Gold cross-implementation validation
+
+`dq07_gold_cross_implementation_validation.csv`: the three Gold questions computed
+twice — published Spark SQL MVs vs the PySpark DataFrame API alternatives — joined
+and compared at 1e-6 tolerance: zero mismatched rows across all three outputs,
+plus independent source calculations and the manual `years_count == 6` assertion.
+
 ## Medallion row-count reconciliation
 
 `dq_medallion_row_counts.csv`: independent `COUNT(*)` over all 17 materialized views
@@ -65,9 +99,14 @@ without touching Unity Catalog.
 
 | Area | Status |
 | --- | --- |
+| Landing sync (idempotent, live rerun) | PASS (0 changed, 12 unchanged) |
+| Bronze / Silver / Bronze→Silver checks | PASS (zero exceptions) |
 | Pipeline + DQ-01 gates | PASS (update `98e0ce90` COMPLETED, all gates PASS) |
+| Gold SQL vs PySpark | PASS (zero mismatches across all 3 outputs) |
 | Dashboard | PASS (7/7 data widgets SUCCESS, render clean) |
 | Bundle dev deploy | PASS (deployment version 2) |
 | Bundle prod deploy | PENDING (gated on SP + GitHub `production` environment, by design) |
 | Analyst grants | PENDING (script ready; principal decision open) |
-| GitHub push | PENDING (11+ commits ready; repo + credential are user actions) |
+| GitHub push | PENDING (13 commits ready; repo + credential are user actions) |
+
+The full gate-by-gate index lives in `dq28_end_to_end_validation.md`.

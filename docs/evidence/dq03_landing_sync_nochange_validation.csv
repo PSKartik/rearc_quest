@@ -1,0 +1,19 @@
+# DQ-03 Landing sync (BLS + population) validation — machine-readable export.
+# Verified 2026-12-09 by running `python src/ingestion/sync_bls_pr.py` LIVE against
+# https://download.bls.gov/pub/time.series/pr/ (exit code 0). The remote index is
+# discovered dynamically (no hardcoded file names). Contains no credentials.
+metric,observed_value,note,verified_at
+remote_files_on_index,12,pr.class pr.contacts pr.data.0.Current pr.data.1.AllData pr.duration pr.footnote pr.measure pr.period pr.seasonal pr.sector pr.series pr.txt,2026-12-09
+volume_files_total,15,12 data files + _sync_manifest.json + _population_meta.json (+population_raw.json payload),2026-12-09
+rerun_added,0,idempotent no-change rerun,2026-12-09
+rerun_updated,0,manifest size+mtime skip logic,2026-12-09
+rerun_unchanged_skipped,12,all files matched manifest,2026-12-09
+rerun_deleted,0,none removed remotely,2026-12-09
+rerun_failed,0,exit code 0,2026-12-09
+population_payload_bytes,1401,live fetch from 'datausa' (source recovered per scenario playbook #8),2026-12-09
+population_payload_sha256_prefix,26be2af7cd53,recorded in _population_meta.json,2026-12-09
+# Honest status note: the LIVE rerun fetched a fresh 'datausa' payload, while
+# silver_population still parses the EARLIER 'worldbank' payload from the last
+# completed pipeline refresh (98e0ce90). This is the documented dual-shape design
+# (playbook #7/#8): the next pipeline refresh re-reads the current payload; the
+# silver parser handles both shapes. Not a data-quality defect.

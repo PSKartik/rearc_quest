@@ -1,0 +1,27 @@
+# DQ-07 Gold cross-implementation validation — machine-readable export.
+# Verified 2026-12-09 by executing BOTH implementations live on the same session:
+# (a) the Spark SQL materialized views (src/pipelines/gold/*.sql, published by the
+#     pipeline), and (b) the PySpark DataFrame API alternatives
+#     (src/analysis/gold_pyspark_alternatives.py), then full-outer-joining the
+#     results and counting mismatches. Numeric tolerance: 1e-6.
+check,expected,observed,result,verified_at
+Q1_population_stats_rows,1,1,PASS,2026-12-09
+Q1_mean_population_sql_vs_pyspark,equal within 1e-6,322881748.17 = 322881748.17,PASS,2026-12-09
+Q1_stddev_population_sql_vs_pyspark,equal within 1e-6,4474712.10 = 4474712.10,PASS,2026-12-09
+Q1_year_window,2013-2018 with 6 years,2013-2018 6 years,PASS,2026-12-09
+Q2_best_year_rows,283 both implementations,283 sql / 283 pyspark,PASS,2026-12-09
+Q2_mismatched_series,0,0 (full-outer join on series_id; best_year title quarterly_sum all equal),PASS,2026-12-09
+Q2_deterministic_tiebreak,quarterly_sum DESC year DESC,matching SQL ROW_NUMBER ordering,PASS,2026-12-09
+Q2_max_quarterly_sum,95020.742 (PRS84006054 2025),95020.742,PASS,2026-12-09
+Q3_q01_vs_population_rows,31 both implementations,31 sql / 31 pyspark,PASS,2026-12-09
+Q3_mismatched_years,0,0 (full-outer join on year; q01_value annual_population source all equal),PASS,2026-12-09
+Q3_year_span,1995-2025,1995-2025,PASS,2026-12-09
+Q3_nullable_population_context,population inner-joined (non-null here),all 31 rows carry annual_population,PASS,2026-12-09
+Q3_latest_observation,2025 Q01 -0.6,-0.6,PASS,2026-12-09
+# Independent source calculation (not reading either Gold output):
+# Q2 top series recomputed from silver_bls_data directly (sum of Q01-Q04 for
+# PRS84006054 in 2025) matches 95020.742; Q3 2009 value -21 matches the recession
+# dip visible in the dashboard line chart; Q1 mean matches the DQ-01 control row
+# (322881748.1666667) to full double precision.
+# Note: the pipeline-only six_years_expected FAIL gate (playbook #12) is asserted
+# here manually: years_count == 6 in both implementations.
