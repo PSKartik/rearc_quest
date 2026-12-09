@@ -15,7 +15,10 @@ CREATE OR REFRESH MATERIALIZED VIEW gold_dq_01_trend_controls (
   CONSTRAINT dq01_population_mean_in_band EXPECT (mean_population_2013_2018 BETWEEN 316000000 AND 330000000) ON VIOLATION FAIL UPDATE,
   CONSTRAINT dq01_observation_volume_in_band EXPECT (silver_bls_data_rows BETWEEN 44000 AND 50000) ON VIOLATION FAIL UPDATE,
   CONSTRAINT dq01_best_year_volume_in_band EXPECT (best_year_rows BETWEEN 270 AND 300) ON VIOLATION FAIL UPDATE,
-  CONSTRAINT dq01_prs_join_volume_in_band EXPECT (prs_rows BETWEEN 30 AND 35) ON VIOLATION FAIL UPDATE
+  -- Recalibrated 2026-12-09 for the datausa primary source (ACS 1-year:
+  -- 2013-2024, no 2020 release -> 11 join years; band tolerates one missing
+  -- year and new annual additions before recalibration).
+  CONSTRAINT dq01_prs_join_volume_in_band EXPECT (prs_rows BETWEEN 10 AND 13) ON VIOLATION FAIL UPDATE
 )
 COMMENT 'DQ-01: trend and volume control gates; a breach fails the update so out-of-trend data is not consumed'
 AS
