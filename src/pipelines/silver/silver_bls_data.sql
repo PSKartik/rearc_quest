@@ -11,7 +11,10 @@ CREATE OR REFRESH MATERIALIZED VIEW silver_bls_data (
     AND period IS NOT NULL
     AND `value` IS NOT NULL
   ) ON VIOLATION DROP ROW,
-  CONSTRAINT valid_period EXPECT (period RLIKE '^(Q0[1-8]|M(0[1-9]|1[0-3])|S0[1-3])$')
+  CONSTRAINT valid_period EXPECT (period RLIKE '^(Q0[1-8]|M(0[1-9]|1[0-3])|S0[1-3])$'),
+  -- DQ-01 general sanity: every fact row must resolve to a series dictionary
+  -- entry (an unmatched series surfaces here instead of silently losing its label).
+  CONSTRAINT labelled EXPECT (series_title IS NOT NULL)
 )
 COMMENT 'Clean BLS observations with human-readable series labels; one row per (series_id, year, period)'
 AS

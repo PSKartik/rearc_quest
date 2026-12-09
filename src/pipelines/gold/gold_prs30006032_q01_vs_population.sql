@@ -3,7 +3,11 @@
 -- PRS30006032 = Hours worked for the Manufacturing sector,
 -- % Change from previous quarter (from the series dictionary).
 CREATE OR REFRESH MATERIALIZED VIEW gold_prs30006032_q01_vs_population (
-  CONSTRAINT valid_rows EXPECT (year IS NOT NULL AND q01_value IS NOT NULL)
+  CONSTRAINT valid_rows EXPECT (year IS NOT NULL AND q01_value IS NOT NULL),
+  -- DQ-01 sanity band (WARN): percent-change observations are bounded
+  -- (historical max |value| = 21.0); hard stop gates live in
+  -- gold_dq_01_trend_controls.
+  CONSTRAINT dq01_values_in_sanity_band EXPECT (year BETWEEN 1990 AND 2030 AND abs(q01_value) < 100)
 )
 COMMENT 'PRS30006032 Q01 values joined with annual US population, by year'
 AS SELECT

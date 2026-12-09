@@ -20,12 +20,15 @@ rearc_quest/
 │   ├── pipelines/                # one SQL file per dataset (SDP source of truth)
 │   │   ├── bronze/               # 10 raw materialized views over the volume files
 │   │   ├── silver/               # 3 clean/typed/deduped/labelled views
-│   │   └── gold/                 # 3 analytical outputs (primary implementation)
+│   │   └── gold/                 # 3 analytical outputs + DQ-01 trend control view
 │   └── analysis/
 │       └── gold_pyspark_alternatives.py  # same 3 Gold queries, PySpark DataFrame API
+├── docs/
+│   └── dq/                       # DQ-01 control results, recorded each run
 └── tests/
     ├── test_sync_bls_pr.py       # unit tests: index parsing + manifest diff (no network)
-    └── test_gold_outputs.py     # value assertions + SQL-vs-PySpark equivalence
+    ├── test_gold_outputs.py     # value assertions + SQL-vs-PySpark equivalence
+    └── test_dq_01_controls.py   # DQ-01 control-row band assertions
 ```
 
 Separation of concerns: `ingestion` moves bytes, `pipelines` transforms data,
@@ -110,6 +113,31 @@ Every scenario the pipeline can encounter, and how the system responds:
 | 13 | **New BLS year arrives before population covers it** (e.g. 2026 Q01, population ends 2025) | Inner join drops the year (31 rows, not 32) — documented semantics; a LEFT JOIN variant would keep it with NULL population. |
 | 14 | **Duplicate rows** in a source file | Silver dedupes to one row per series_id (dictionary) and per (series_id, year, period) (facts) via ROW_NUMBER windows. |
 | 15 | **Unexpected period code** (e.g. Q05/M13/S02) | `silver_bls_data.valid_period` WARN expectation records it for review without failing the update. |
+| 16 | Population **drifts out of historical trend** (corrupt payload, source switch) | DQ-01 control chart + mean band FAIL the update — no new version is published, consumers keep last good data, breach recorded in `docs/dq/`. |
+| 17 | **Row volumes collapse or boom** (upstream drops a file, double-load) | DQ-01 row-volume bands (44–50k facts, 270–300 series, 30–35 PRS rows) FAIL the update — stop-the-line. |
+
+## Data quality (DQ-01)
+
+**Bronze → Silver** general checks (null/format/sanity) — all live in the silver DDL:
+
+| Dataset | Check | Action |
+| --- | --- | --- |
+| silver_bls_series | `valid_series_id` — `^PRS[0-9]+$` (drops embedded header) | DROP |
+| silver_bls_series | `valid_title` — non-empty human-readable title | WARN |
+| silver_bls_data | `valid_observation` — series_id/year 1900–2100/period/value not null | DROP |
+| silver_bls_data | `valid_period` — quarter/month/semiannual code regex | WARN |
+| silver_bls_data | `labelled` — every row resolved to a series dictionary entry | WARN |
+| silver_population | `valid_year` / `valid_population` — year 1900–2100, population > 0 | DROP |
+
+**Silver → Gold** trend-integrity control — `gold_dq_01_trend_controls` computes one
+control row per refresh: a population YoY control chart (mean ± 3σ over the full
+history; the single >3σ year, 2021, is the known COVID dip so the gate tolerates ≤1),
+the 2013–2018 mean band (±2%), and row-volume bands. **Every gate is
+`ON VIOLATION FAIL UPDATE`: out-of-trend data fails the update, no new version is
+published, and consumers keep the last known-good data** — plus matching band
+expectations sit directly on the three Gold views. Results are recorded in
+`docs/dq/DQ-01_results.md` after each run, and `tests/test_dq_01_controls.py`
+asserts the same bands.
 
 ## Testing
 
