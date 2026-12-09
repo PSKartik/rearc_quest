@@ -37,8 +37,8 @@ resources:
       # One SQL file per dataset, medallion layout (bronze/silver/gold).
       libraries:
         - glob:
-            include: pipeline/**
-      root_path: pipeline
+            include: src/pipelines/**
+      root_path: src/pipelines
       serverless: true
       continuous: false
       photon: true
@@ -51,7 +51,7 @@ resources:
         # --- Ingest step (enable when the job compute is chosen) ----------
         # - task_key: ingest_raw
         #   python_file_task:
-        #     python_file: sync_bls_pr.py
+        #     python_file: src/ingestion/sync_bls_pr.py
         #     parameters: ["--user-agent", "Karthik Pandithar karthik.pandithar32@gmail.com"]
         # -------------------------------------------------------------------
         - task_key: refresh_pipeline

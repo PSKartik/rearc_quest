@@ -32,14 +32,14 @@ BLS download site                  Data USA / World Bank API
               primary: Spark SQL · alternate: gold_pyspark_alternatives.py
 ```
 
-- **Ingestion script:** `sync_bls_pr.py` — one script for both sources.
-- **Pipeline source:** `pipeline/{bronze,silver,gold}/*.sql` (one dataset per file).
+- **Ingestion script:** `src/ingestion/sync_bls_pr.py` — one script for both sources.
+- **Pipeline source:** `src/pipelines/{bronze,silver,gold}/*.sql` (one dataset per file).
 - **Pipeline (workspace):** `rearc_quest_pipeline` (id `13048729-f9c6-48fb-bf16-4a2a94d08b84`),
   serverless, publishing to `main.rearc_quest`.
 
 ## 2. Ingestion layer (no hardcoding)
 
-`sync_bls_pr.py` discovers the BLS file list dynamically from the directory
+`src/ingestion/sync_bls_pr.py` discovers the BLS file list dynamically from the directory
 index page of https://download.bls.gov/pub/time.series/pr/ — filenames are
 never hardcoded (the same script can sync any series directory via `--url`).
 
@@ -99,9 +99,9 @@ bronze_population 1 row (the raw document).
 
 ## 5. Gold layer (dual implementation)
 
-**Primary: Spark SQL** materialized views in `pipeline/gold/` (refreshed by the
+**Primary: Spark SQL** materialized views in `src/pipelines/gold/` (refreshed by the
 pipeline, expectations enforced). **Secondary: PySpark DataFrame API** in
-`gold_pyspark_alternatives.py`, kept in the repo as the documented alternative;
+`src/analysis/gold_pyspark_alternatives.py`, kept in the repo as the documented alternative;
 both read the same Silver tables and produce identical schemas and values.
 
 1. `gold_population_stats_2013_2018` — mean & (sample) std dev of US population
@@ -178,7 +178,7 @@ databricks bundle deploy  --target dev
 databricks bundle run     rearc_quest_daily_refresh --target dev
 ```
 
-The ingest step (`sync_bls_pr.py` as a job `python_file_task` chained before the
+The ingest step (`src/ingestion/sync_bls_pr.py` as a job `python_file_task` chained before the
 pipeline task) is documented in the bundle comments — enable it once the job's
 compute environment is chosen. Alternatively, schedule the script via a
 Databricks job directly. Path resolution for `libraries.glob`/`root_path` is

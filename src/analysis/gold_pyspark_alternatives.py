@@ -1,7 +1,8 @@
 """Alternative PySpark implementations of the three Gold queries.
 
-The PRIMARY Gold tables are the Spark SQL materialized views in pipeline/gold/
-(refreshed by the rearc_quest_pipeline Lakeflow Spark Declarative Pipeline).
+The PRIMARY Gold tables are the Spark SQL materialized views in
+src/pipelines/gold/ (refreshed by the rearc_quest_pipeline Lakeflow Spark
+Declarative Pipeline).
 This file is the documented SECOND implementation of the same three queries
 using the PySpark DataFrame API, kept in the repo per the dual-implementation
 requirement. Each function reads the same Silver tables and produces the

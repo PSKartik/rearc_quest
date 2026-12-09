@@ -263,6 +263,34 @@ def download(remote, dest, user_agent):
     raise SyncError(f"download {name} failed after retries: {last_exc}")
 
 
+def plan_sync(entries, manifest):
+    """Decide additions, updates, skips and deletions — pure, no I/O.
+
+    Given the remote index entries ({name: {size, last_modified, url}}) and
+    the current manifest ({name: {size, last_modified}}), returns the sync
+    plan: which files are new, updated, unchanged, deleted upstream, and the
+    list to download. Unit-tested in tests/test_sync_bls_pr.py.
+    """
+    deleted = sorted(set(manifest) - set(entries))
+    added, updated, unchanged, to_download = [], [], [], []
+    for name, meta in sorted(entries.items()):
+        known = manifest.get(name)
+        if (known
+                and known.get("size") == meta["size"]
+                and known.get("last_modified") == meta["last_modified"]):
+            unchanged.append(name)
+            continue
+        (updated if known else added).append(name)
+        to_download.append({"name": name, **meta})
+    return {
+        "added": added,
+        "updated": updated,
+        "unchanged": unchanged,
+        "deleted": deleted,
+        "to_download": to_download,
+    }
+
+
 def sync(base_url, dest, user_agent, list_only=False):
     entries = parse_listing(http_get_bytes(base_url, user_agent).decode("utf-8", errors="replace"), base_url)
     if not entries:
@@ -277,10 +305,15 @@ def sync(base_url, dest, user_agent, list_only=False):
     os.makedirs(dest, exist_ok=True)
     manifest = load_manifest(dest)
 
-    added, updated, unchanged, deleted, failed = [], [], [], [], []
+    plan = plan_sync(entries, manifest)
+    added, updated, unchanged, deleted = (
+        plan["added"], plan["updated"], plan["unchanged"], plan["deleted"],
+    )
+    to_download = plan["to_download"]
+    failed = []
 
     # Deletions: files previously synced by this script but no longer listed.
-    for name in sorted(set(manifest) - set(entries)):
+    for name in plan["deleted"]:
         path = os.path.join(dest, name)
         try:
             if os.path.exists(path):
@@ -289,26 +322,14 @@ def sync(base_url, dest, user_agent, list_only=False):
             else:
                 print(f"deleted {name} (already absent locally)")
             del manifest[name]
-            deleted.append(name)
         except OSError as exc:
             failed.append((name, str(exc)))
             print(f"FAILED to delete {name}: {exc}", file=sys.stderr)
 
-    # Additions and updates, decided by manifest size/mtime comparison.
-    to_download = []
-    for name, meta in sorted(entries.items()):
-        known = manifest.get(name)
-        if known and known.get("size") == meta["size"] and known.get("last_modified") == meta["last_modified"]:
-            unchanged.append(name)
-            continue
-        state = "unchanged(skip)" if known else "new"
-        if known:
-            updated.append(name)
-            state = "updated"
-        else:
-            added.append(name)
-        print(f"queued {name}: {state}")
-        to_download.append({"name": name, **meta})
+    # Additions and updates, decided by plan_sync from manifest size/mtime.
+    for remote in to_download:
+        state = "updated" if remote["name"] in updated else "new"
+        print(f"queued {remote['name']}: {state}")
 
     if not to_download:
         print("All files unchanged; nothing to download.")
