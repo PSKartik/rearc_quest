@@ -16,7 +16,7 @@ rearc_quest/
 ├── databricks.yml                # Declarative Automation Bundle (DAB) definition
 ├── REARC Gold Overview.lvdash.json  # AI/BI self-serve dashboard over the Gold layer
 ├── .github/workflows/ci.yml      # CI/CD: unit tests + bundle validate + gated prod deploy
-├── governance/                   # read-only analyst grants (Gold layer only)
+├── docs/policies/                # read-only analyst grants (Gold layer only)
 ├── src/
 │   ├── ingestion/                # incremental sync package (single main entry)
 │   │   ├── sync_bls_pr.py        # MAIN entry: CLI + sync orchestration
@@ -158,7 +158,7 @@ the bundle (resource `rearc_gold_overview`, warehouse via `sql_warehouse`).
 
 ## Governance
 
-`governance/gold_readonly_grants.sql` grants a read-only analyst group SELECT
+`docs/policies/gold_readonly_grants.sql` grants a read-only analyst group SELECT
 on the four Gold materialized views plus USE on catalog/schema — bronze/silver
 stay engineering-only and no write privileges are granted anywhere. Review
 the group name, then run the script as a catalog owner/metastore admin.
