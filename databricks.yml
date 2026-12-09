@@ -41,6 +41,13 @@ targets:
   dev:
     default: true
     mode: development
+    # Dev publishes to its own schema: the tables in main.rearc_quest are
+    # managed by the original pipeline 13048729, and a table can be managed
+    # by only one pipeline at a time. Dev materializes its own copies in
+    # main.rearc_quest_dev (reading the same raw_landing volume via absolute
+    # /Volumes paths, which are unaffected by this override).
+    variables:
+      schema: rearc_quest_dev
 
   prod:
     mode: production
