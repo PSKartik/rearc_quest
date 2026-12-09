@@ -15,8 +15,14 @@ rearc_quest/
 ├── PROCESS.md                    # process narrative: choices, validation, retrospective
 ├── databricks.yml                # Declarative Automation Bundle (DAB) definition
 ├── src/
-│   ├── ingestion/
-│   │   └── sync_bls_pr.py        # incremental sync: BLS directory + population API → volume
+│   ├── ingestion/                # incremental sync package (single main entry)
+│   │   ├── sync_bls_pr.py        # MAIN entry: CLI + sync orchestration
+│   │   ├── constants.py          # URLs, dest volume, retries, chunk size
+│   │   ├── errors.py             # SyncError
+│   │   ├── http_client.py        # retried GETs + atomic streaming download
+│   │   ├── listing.py            # remote index parsing (no hardcoded names)
+│   │   ├── manifest.py           # manifest I/O + pure plan_sync diff
+│   │   └── population.py         # population payload fetch + idempotent store
 │   ├── pipelines/                # one SQL file per dataset (SDP source of truth)
 │   │   ├── bronze/               # 10 raw materialized views over the volume files
 │   │   ├── silver/               # 3 clean/typed/deduped/labelled views

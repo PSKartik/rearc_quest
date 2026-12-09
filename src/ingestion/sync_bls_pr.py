@@ -26,8 +26,11 @@ if that API is unavailable it falls back to the World Bank indicators
 API (documented, key-free) and records which source produced the payload
 in _population_meta.json alongside it.
 
+The package is split by concern (constants, errors, http_client, listing,
+manifest, population); this file stays the single executable main entry.
+
 Usage:
-    python sync_bls_pr.py                       # sync with defaults
+    python src/ingestion/sync_bls_pr.py        # sync with defaults
     python sync_bls_pr.py --list-only           # show the remote listing only
     python sync_bls_pr.py --skip-bls            # population JSON only
     python sync_bls_pr.py --skip-population     # BLS flat files only
@@ -37,258 +40,36 @@ Usage:
 
 import argparse
 import concurrent.futures
-import datetime
-import hashlib
-import json
 import os
-import re
 import sys
-import time
-import urllib.error
-import urllib.request
-from urllib.parse import urljoin
 
-# BLS asks automated clients to identify themselves; a bare default
-# User-Agent (e.g. "Python-urllib/3.x") is rejected with HTTP 403.
-DEFAULT_USER_AGENT = "Karthik Pandithar karthik.pandithar32@gmail.com"
-DEFAULT_URL = "https://download.bls.gov/pub/time.series/pr/"
-DEFAULT_DEST = "/Volumes/main/rearc_quest/raw_landing"
-MANIFEST_NAME = "_sync_manifest.json"
-POPULATION_FILE = "population_raw.json"          # raw JSON payload, as served
-POPULATION_META_FILE = "_population_meta.json"   # which source produced it
-# Data USA's classic /api/data endpoint is retired; the current documented
-# endpoint is the tesseract API (https://datausa.io/about/api/).
-POPULATION_DATAUSA_URL = (
-    "https://api.datausa.io/tesseract/data.jsonrecords"
-    "?cube=acs_yg_total_population_1&measures=Population&drilldowns=Nation,Year"
+# This is the executable MAIN entry of the src/ingestion package. Make sure
+# sibling modules resolve no matter how we are invoked: as a script from any
+# working directory, or via a flat/namespace import.
+_INGESTION_DIR = os.path.dirname(os.path.abspath(__file__))
+if _INGESTION_DIR not in sys.path:
+    sys.path.insert(0, _INGESTION_DIR)
+
+from constants import (  # noqa: E402
+    DEFAULT_DEST,
+    DEFAULT_URL,
+    DEFAULT_USER_AGENT,
+    MANIFEST_NAME,
+    MAX_WORKERS,
 )
-# Documented fallback (no key required):
-# https://datahelpdesk.worldbank.org/knowledgebase/articles/898599
-POPULATION_WORLDBANK_URL = (
-    "https://api.worldbank.org/v2/country/USA/indicator/SP.POP.TOTL"
-    "?format=json&per_page=500"
-)
-CONNECT_TIMEOUT = 30
-RETRY_DELAYS = (1, 2, 4)  # seconds, between retry attempts
-MAX_WORKERS = 4
-CHUNK = 1 << 20  # 1 MiB
+from errors import SyncError  # noqa: E402
+from http_client import download, http_get_bytes  # noqa: E402
+from listing import parse_listing  # noqa: E402
+from manifest import load_manifest, plan_sync, save_manifest  # noqa: E402
+from population import sync_population  # noqa: E402
 
-
-class SyncError(RuntimeError):
-    pass
-
-
-def http_get_bytes(url, user_agent):
-    """GET a small resource with retries, returning its bytes."""
-    last_exc = None
-    for attempt in range(len(RETRY_DELAYS) + 1):
-        if attempt:
-            time.sleep(RETRY_DELAYS[attempt - 1])
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": user_agent})
-            with urllib.request.urlopen(req, timeout=CONNECT_TIMEOUT) as resp:
-                return resp.read()
-        except urllib.error.HTTPError as exc:
-            if exc.code == 403:
-                raise SyncError(
-                    f"HTTP 403 for {url}: BLS rejected the User-Agent. "
-                    "Set --user-agent to 'YourName your.email@example.com'."
-                ) from exc
-            last_exc = exc
-        except (urllib.error.URLError, OSError) as exc:
-            last_exc = exc
-    raise SyncError(f"GET {url} failed after {len(RETRY_DELAYS) + 1} attempts: {last_exc}")
-
-
-# An index row looks like:
-#   <pre>... 12/8/2026  8:30 AM    102 <A HREF="/pub/time.series/pr/pr.class">pr.class</A><br> ...
-# The mtime/size columns are optional (parent-directory rows lack them).
-ENTRY_RE = re.compile(
-    r"(?i)(?:(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}:\d{2}\s*(?:am|pm))\s+(\d+)\s+)"  # mtime, size
-    r"<a\s+href=\"([^\"]+)\"\s*>([^<]+)</a>"  # href, label
-)
-SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
-
-
-def parse_listing(index_html, base_url):
-    """Extract {filename: {size, last_modified}} from the directory index.
-
-    Filenames are taken from the resolved URL (not the label), and every
-    entry must resolve under base_url so unrelated links are ignored.
-    """
-    entries = {}
-    for mtime, _clock, size, href, label in ENTRY_RE.findall(index_html):
-        url = urljoin(base_url, href)
-        if not url.startswith(base_url) or url.endswith("/"):
-            continue  # parent/child directories and off-site links
-        name = url[len(base_url):]
-        if "/" in name or not SAFE_NAME_RE.match(name):
-            continue  # only flat files directly inside the directory
-        if name in entries:
-            continue
-        entries[name] = {
-            "size": int(size),
-            "last_modified": mtime,
-            "url": url,
-        }
-    return entries
-
-
-def load_manifest(dest):
-    path = os.path.join(dest, MANIFEST_NAME)
-    if not os.path.exists(path):
-        return {}
-    with open(path, "r", encoding="utf-8") as fh:
-        return json.load(fh)
-
-
-def save_manifest(dest, manifest):
-    tmp = os.path.join(dest, MANIFEST_NAME + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2, sort_keys=True)
-    os.replace(tmp, os.path.join(dest, MANIFEST_NAME))
-
-
-def fetch_population(user_agent):
-    """Fetch the raw population payload.
-
-    Returns (source_name, url, raw_bytes). Tries the Data USA tesseract
-    API first (per its docs); on failure falls back to the World Bank
-    indicators API. The payload is returned exactly as served.
-    """
-    sources = [
-        ("datausa", POPULATION_DATAUSA_URL),
-        ("worldbank", POPULATION_WORLDBANK_URL),
-    ]
-    errors = []
-    for source_name, url in sources:
-        try:
-            body = http_get_bytes(url, user_agent)
-            json.loads(body)  # sanity: must be valid JSON
-            return source_name, url, body
-        except (SyncError, json.JSONDecodeError) as exc:
-            errors.append(f"{source_name}: {exc}")
-            print(f"population source '{source_name}' unavailable: {exc}", file=sys.stderr)
-    raise SyncError("all population API sources failed: " + "; ".join(errors))
-
-
-def sync_population(dest, user_agent):
-    """Fetch the population API payload and store it raw in the volume.
-
-    The payload is written verbatim (unmodified) to population_raw.json;
-    _population_meta.json records which source/URL produced it and a sha256,
-    so unchanged payloads are not re-written (idempotent runs).
-    """
-    os.makedirs(dest, exist_ok=True)
-    source_name, url, body = fetch_population(user_agent)
-    digest = hashlib.sha256(body).hexdigest()
-
-    meta_path = os.path.join(dest, POPULATION_META_FILE)
-    existing = {}
-    if os.path.exists(meta_path):
-        try:
-            with open(meta_path, "r", encoding="utf-8") as fh:
-                existing = json.load(fh)
-        except (OSError, json.JSONDecodeError):
-            existing = {}
-
-    if existing.get("sha256") == digest:
-        print(f"population: payload unchanged from source '{source_name}' "
-              f"(sha256 {digest[:12]}...) -- skipping rewrite")
-        return
-
-    final_path = os.path.join(dest, POPULATION_FILE)
-    tmp_path = final_path + ".part"
-    with open(tmp_path, "wb") as fh:
-        fh.write(body)
-    os.replace(tmp_path, final_path)  # atomic: no half-written payloads
-
-    meta = {
-        "source": source_name,
-        "url": url,
-        "fetched_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "sha256": digest,
-        "bytes": len(body),
-    }
-    tmp_meta = os.path.join(dest, POPULATION_META_FILE + ".tmp")
-    with open(tmp_meta, "w", encoding="utf-8") as fh:
-        json.dump(meta, fh, indent=2, sort_keys=True)
-    os.replace(tmp_meta, meta_path)
-
-    print(f"population: wrote {len(body)} bytes of raw JSON from '{source_name}' "
-          f"to {POPULATION_FILE} (sha256 {digest[:12]}...)")
-
-
-def download(remote, dest, user_agent):
-    """Stream one file to dest/name atomically; verify its byte size."""
-    name, url, expected = remote["name"], remote["url"], remote["size"]
-    final_path = os.path.join(dest, name)
-    tmp_path = final_path + ".part"
-    last_exc = None
-    for attempt in range(len(RETRY_DELAYS) + 1):
-        if attempt:
-            time.sleep(RETRY_DELAYS[attempt - 1])
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": user_agent})
-            with urllib.request.urlopen(req, timeout=CONNECT_TIMEOUT) as resp, \
-                    open(tmp_path, "wb") as fh:
-                downloaded = 0
-                while True:
-                    chunk = resp.read(CHUNK)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    downloaded += len(chunk)
-            if expected is not None and downloaded != expected:
-                raise SyncError(
-                    f"size mismatch for {name}: index said {expected}, got {downloaded}"
-                )
-            os.replace(tmp_path, final_path)  # atomic: no half-written files
-            return
-        except urllib.error.HTTPError as exc:
-            if exc.code == 403:
-                raise SyncError(
-                    f"HTTP 403 for {url}: BLS rejected the User-Agent. "
-                    "Set --user-agent to 'YourName your.email@example.com'."
-                ) from exc
-            last_exc = exc
-        except (urllib.error.URLError, OSError) as exc:
-            last_exc = exc
-        finally:
-            if os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
-    raise SyncError(f"download {name} failed after retries: {last_exc}")
-
-
-def plan_sync(entries, manifest):
-    """Decide additions, updates, skips and deletions — pure, no I/O.
-
-    Given the remote index entries ({name: {size, last_modified, url}}) and
-    the current manifest ({name: {size, last_modified}}), returns the sync
-    plan: which files are new, updated, unchanged, deleted upstream, and the
-    list to download. Unit-tested in tests/test_sync_bls_pr.py.
-    """
-    deleted = sorted(set(manifest) - set(entries))
-    added, updated, unchanged, to_download = [], [], [], []
-    for name, meta in sorted(entries.items()):
-        known = manifest.get(name)
-        if (known
-                and known.get("size") == meta["size"]
-                and known.get("last_modified") == meta["last_modified"]):
-            unchanged.append(name)
-            continue
-        (updated if known else added).append(name)
-        to_download.append({"name": name, **meta})
-    return {
-        "added": added,
-        "updated": updated,
-        "unchanged": unchanged,
-        "deleted": deleted,
-        "to_download": to_download,
-    }
+# Back-compat re-exports: the public surface this module always had (the
+# unit tests import these names from here).
+__all__ = [
+    "SyncError", "http_get_bytes", "download", "parse_listing",
+    "load_manifest", "save_manifest", "plan_sync", "sync_population",
+    "sync", "main", "MANIFEST_NAME",
+]
 
 
 def sync(base_url, dest, user_agent, list_only=False):
